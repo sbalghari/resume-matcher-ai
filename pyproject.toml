@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools >= 77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["*"]
+namespaces = false
+
+[project]
+name = "resume-matcher-ai"
+version = "0.1.0"
+description = ":)"
+readme = "README.md"
+requires-python = ">=3.13"
+authors = [{ name = "Saifullah Balghari", email = "sbalghari@proton.me" }]
+license = "MIT"
+license-files = ["LICENSE.md"]
+
+dependencies = ["fastapi>=0.168.4", "uvicorn>=0.58.0"]
+
+
+[dependency-groups]
+dev = ["pytest>=9.2.0", "ruff>=0.17.8", "ty>=1.5.0"]
+
+[project.scripts]
+data-gen = "matcher.data_gen:main"
