@@ -274,6 +274,9 @@ def generate_sample_data(seed: int = SEED):
 def main() -> None:
     candidates, job_postings, application_outcomes = generate_sample_data()
 
+    # Ensures the data dir exits
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+
     # Write to jsonl files
     (DATA_DIR / "candidates.jsonl").write_text(
         "\n".join(json.dumps(item) for item in candidates) + "\n"
