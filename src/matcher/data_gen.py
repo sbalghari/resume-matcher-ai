@@ -16,6 +16,8 @@ MAX_CANDIDATES = 300
 MAX_JOB_POSTINGS = 60
 MAX_APPLICATION_OUTCOMES = 1200
 
+
+# NOTE: these constants are AI-Generated
 CITIES = [
     "Skardu",
     "Gilgit",
@@ -43,6 +45,8 @@ SKILLS = [
     "Rust",
     "C#",
     "PHP",
+    "SQL",
+    "CMake",
     "FastAPI",
     "Django",
     "Flask",
@@ -186,12 +190,62 @@ JOB_TITLE_N_REQUIREMENTS = {
     },
 }
 
+SKILL_NORMALIZATION = {
+    variation.lower().strip(): skill
+    for skill, variations in SKILL_VARIATIONS.items()
+    for variation in [skill, *variations]
+}
 
-def generate_sample_data(seed: int = SEED):
-    """Generates
-    300 candidates (candidate_id, city, years_exp, raw_skills, resume_text),
-    60 job postings (job_id, title, required_skills, preferred_skills, created_at),
-    1200 application outcomes (candidate_id, job_id, applied_at, shortlisted 0/1) spanning 6 months of timestamps.
+def normalize_skills(skills):
+    return {
+        SKILL_NORMALIZATION.get(skill.lower().strip(), skill)
+        for skill in skills
+    }
+
+def make_messy(skills, rand):
+    result = []
+
+    for skill in skills:
+        if skill in SKILL_VARIATIONS and rand.random() < 0.4:
+            skill = rand.choice(SKILL_VARIATIONS[skill])
+
+        result.append(skill)
+
+    return result
+
+
+def determine_shortlisting(job, candidate):
+
+    candidate_skills = normalize_skills(candidate["raw_skills"])
+    required_skills = normalize_skills(job["required_skills"])
+    preferred_skills = normalize_skills(job["preferred_skills"])
+
+    required_match = len(candidate_skills & required_skills) / len(
+        required_skills
+    )
+
+    preferred_match = len(candidate_skills & preferred_skills) / len(
+        preferred_skills
+    )
+
+    match_score = (required_match * 0.7) + (preferred_match * 0.3)
+
+    return int(match_score >= 0.5)
+
+
+def generate_sample_data(seed: int = SEED) -> tuple:
+    """
+    Generates synthetic data for
+        300 candidates (candidate_id, city, years_exp, raw_skills, resume_text),
+        60 job postings (job_id, title, required_skills, preferred_skills, created_at),
+        1200 application outcomes (candidate_id, job_id, applied_at, shortlisted 0/1)
+    spanning 6 months of timestamps.
+
+    Args:
+        seed (int, optional): seed for random.Random(). Defaults to SEED.
+
+    Returns:
+        tuple: contains 3 records/items(candidates, job postings and application outcomes) of type list[dict[str, any]]
     """
 
     # Pre define the required lists
@@ -204,10 +258,15 @@ def generate_sample_data(seed: int = SEED):
 
     # 1. Candidates
     for i in range(MAX_CANDIDATES):
-        _cyears_exp = rand.choice(
-            [i for i in range(-1, 12)]
-        )  # -1 means undergrad, 0 means fress grad,
-        _craw_skills = rand.choices(SKILLS, k=rand.randint(3, 5))
+        if rand.random() < 0.35:
+            _cyears_exp = rand.choice([0, 1])
+            skill_count = rand.randint(1, 3)
+        else:
+            _cyears_exp = rand.randint(2, 11)
+            skill_count = rand.randint(3, 6)
+
+        skills = rand.sample(SKILLS, k=skill_count)
+        _craw_skills = make_messy(skills, rand)
         candidates.append(
             {
                 "candidate_id": f"C{i:03d}",  # keep the i min of 3 width
@@ -237,27 +296,17 @@ def generate_sample_data(seed: int = SEED):
         )
 
     # 3. Application outcomes
-    for i in range(MAX_APPLICATION_OUTCOMES):
-        _job = rand.choice(job_postings)
-        _candidate = rand.choice(candidates)
+    _applications = [
+        (candidate, job) for candidate in candidates for job in job_postings
+    ]
 
+    _selected_applications = rand.sample(_applications, k=MAX_APPLICATION_OUTCOMES)
+
+    for _candidate, _job in _selected_applications:
         _job_posted_at = datetime.fromisoformat(_job["created_at"])  # ty: ignore[invalid-argument-type]
         _applied_at = _job_posted_at + timedelta(
             seconds=rand.randint(1, int((END_DATE - _job_posted_at).total_seconds()))
         )
-
-        def determine_shortlisting(job, candidate):
-
-            candidate_skills = {
-                skill.lower().strip() for skill in candidate["raw_skills"]
-            }
-            required_skills = {
-                skill.lower().strip() for skill in job["required_skills"]
-            }
-
-            match_ratio = len(candidate_skills & required_skills) / len(required_skills)
-
-            return int(match_ratio >= 0.5)
 
         application_outcomes.append(
             {
@@ -279,13 +328,18 @@ def main() -> None:
 
     # Write to jsonl files
     (DATA_DIR / "candidates.jsonl").write_text(
-        "\n".join(json.dumps(item) for item in candidates) + "\n"
+        "\n".join(json.dumps(item) for item in candidates) + "\n",
+        encoding="utf-8",
     )
-    (DATA_DIR / "job_postings.jsonl").write_text(
-        "\n".join(json.dumps(item) for item in job_postings) + "\n"
+
+    (DATA_DIR / "jobs.jsonl").write_text(
+        "\n".join(json.dumps(item) for item in job_postings) + "\n",
+        encoding="utf-8",
     )
-    (DATA_DIR / "application_outcomes.jsonl").write_text(
-        "\n".join(json.dumps(item) for item in application_outcomes) + "\n"
+
+    (DATA_DIR / "applications.jsonl").write_text(
+        "\n".join(json.dumps(item) for item in application_outcomes) + "\n",
+        encoding="utf-8",
     )
 
 
